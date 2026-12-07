@@ -1,0 +1,10 @@
+{
+  "ardupilot": "92b0cd788ec29406f26c6f9c31d5ceedbd1cc538",
+  "open_vins": "69488123ed9362dd44b6f28e7f4680abbff1442b",
+  "mavproxy": "1.8.75",
+  "gnureadline": "8.3.3",
+  "openvins_transport": "ROS-free native C++ replay/live input and MAVLink sender; EKF3 GPS-loss/return simulation verified",
+  "setuptools": "80.9.0",
+  "ceres": "f68321e7de8929fbcdb95dd42877531e64f72f66",
+  "ardupilot_gazebo": "f116b03552d05c8d0b0bed5ed67033a1183121d1"
+}

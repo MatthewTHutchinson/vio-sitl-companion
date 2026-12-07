@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.csv
+*.BIN
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pyc
+*.tlog
+*.tlog.raw
+*.log
+build/
+runs/
+datasets/
+models/

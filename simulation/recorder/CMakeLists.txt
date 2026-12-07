@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(vio_sensor_recorder LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(gz-transport13 REQUIRED)
+find_package(gz-msgs10 REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core imgcodecs imgproc)
+add_executable(record_sensors record_sensors.cpp)
+target_link_libraries(record_sensors PRIVATE gz-transport13::gz-transport13 gz-msgs10::gz-msgs10 ${OpenCV_LIBS})
