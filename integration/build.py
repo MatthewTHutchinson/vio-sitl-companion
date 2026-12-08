@@ -1,22 +1,44 @@
-"""Build the shared-state updaters in the existing SSD OpenVINS worktree."""
-from pathlib import Path
-import shutil
+"""Build repository-owned targets against an untouched, pinned OpenVINS tree."""
+
 import subprocess
-from integration.config import read_project, expand
+from pathlib import Path
+
+from integration.config import expand, read_project
 
 
-def build(project_file):
-    _,project=read_project(project_file)
-    ov=expand(project['openvins'],{'workspace':project['workspace']})
-    source=Path(ov['source']);repo=Path(__file__).resolve().parents[1]
-    shutil.copy2(repo/'run_euroc_mono.cpp',source/'src/run_euroc_mono.cpp')
-    shutil.copy2(repo/'integration/openvins/FcAiding.h',source/'src/FcAiding.h')
-    cmake_file=source/'cmake/ROS1.cmake';text=cmake_file.read_text()
-    if 'add_executable(run_euroc_mono' not in text:
-        text+='\nadd_executable(run_euroc_mono src/run_euroc_mono.cpp)\ntarget_link_libraries(run_euroc_mono ov_msckf_lib ${thirdparty_libraries})\n'
-    feature='target_compile_features(run_euroc_mono PRIVATE cxx_std_17)'
-    if feature not in text:
-        text+='\n# FC sensor updaters use C++17 optional for buffered measurements.\n'+feature+'\n'
-    cmake_file.write_text(text)
-    subprocess.run([ov['cmake'],'-S',str(source),'-B',ov['build'],'-DENABLE_ROS=OFF'],check=True)
-    subprocess.run([ov['cmake'],'--build',ov['build'],'--target','run_euroc_mono',f"-j{ov['build_jobs']}"],check=True)
+def build(project_file, reference=False):
+    config, project = read_project(project_file)
+    ov = expand(
+        project["openvins"], {"workspace": project["workspace"], "project_dir": str(config.parent)}
+    )
+    repo = Path(__file__).resolve().parents[1]
+
+    def absolute(value):
+        path = Path(value).expanduser()
+        return str((config.parent / path if not path.is_absolute() else path).resolve())
+
+    source, destination = absolute(ov["source"]), absolute(ov["build"])
+    command = [
+        ov["cmake"],
+        "-S",
+        str(repo),
+        "-B",
+        destination,
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DBUILD_TESTING=ON",
+        "-DOPENVINS_SOURCE=" + source,
+        "-DCMAKE_PREFIX_PATH=" + ";".join(absolute(p) for p in ov["prefix_paths"]),
+    ]
+    if reference:
+        from build_openvins_reference import generate
+
+        Path(destination).mkdir(parents=True, exist_ok=True)
+        generated = str(Path(destination) / "run_reference_logged.cpp")
+        generate(source, generated)
+        command.append("-DREFERENCE_LOGGED_SOURCE=" + generated)
+    else:
+        command.append("-DREFERENCE_LOGGED_SOURCE=")
+    subprocess.run(command, check=True)
+    subprocess.run(
+        [ov["cmake"], "--build", destination, "--parallel", str(ov["build_jobs"])], check=True
+    )

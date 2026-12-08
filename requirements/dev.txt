@@ -1,0 +1,6 @@
+-r analysis.txt
+ruff
+pytest
+mypy
+types-PyYAML
+cmake

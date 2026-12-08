@@ -1,4 +1,2 @@
-# Existing SSD environment already contains these. No ROS dependency.
-numpy
-PyYAML>=6
-pymavlink==2.4.50
+# Compatibility requirements; versions have one owner.
+-r ../requirements/runtime.txt

@@ -62,10 +62,7 @@ if [[ "$1" == '--install' ]]; then
   /opt/homebrew/bin/brew install gawk coreutils wget ccache
   mkdir -p "$ssd/env" "$ssd/runs/imu-probe"
   /opt/homebrew/bin/python3.12 -m venv "$environment"
-  "$environment/bin/python" -m pip install --upgrade pip wheel
-  "$environment/bin/python" -m pip install \
-    'setuptools==80.9.0' future lxml pymavlink MAVProxy gnureadline pexpect geocoder 'empy==3.3.4' dronecan \
-    pyserial junitparser psutil numpy pyyaml
+  "$environment/bin/python" -m pip install -r "$project/requirements/host.txt"
 fi
 
 test -x "$environment/bin/python" || { echo 'SITL Python environment is missing' >&2; exit 1; }

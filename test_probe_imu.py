@@ -11,8 +11,16 @@ class Message(SimpleNamespace):
 
 class ProbeTest(unittest.TestCase):
     def test_unit_conversion_and_gap_detection(self):
-        msg = Message(kind="RAW_IMU", time_usec=100000, xacc=1000, yacc=0, zacc=0,
-                      xgyro=1000, ygyro=0, zgyro=0)
+        msg = Message(
+            kind="RAW_IMU",
+            time_usec=100000,
+            xacc=1000,
+            yacc=0,
+            zacc=0,
+            xgyro=1000,
+            ygyro=0,
+            zgyro=0,
+        )
         a = sample(msg, 1_000_000_000, 0)
         self.assertAlmostEqual(a["ax_m_s2"], 9.80665)
         self.assertEqual(a["gx_rad_s"], 1)

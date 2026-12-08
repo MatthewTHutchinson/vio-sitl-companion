@@ -1,16 +1,32 @@
 # VIO → ArduPilot 4.6.3: simulation workbench
 
-This repository contains the source and experiment documentation. Raw recordings,
-datasets, upstream dependencies, virtual environments and compiled binaries are
-kept outside Git. Scripts currently include the author's Mac/SSD paths; review
-the path constants and setup scripts before running on another machine. Links
-to `/Volumes/...` refer to local evidence artifacts, not hosted downloads.
+This repository contains the integration, simulator tools and experiment documentation.
+Recordings, datasets, upstream dependencies and build outputs stay outside Git.
+The checked-in project profile describes Matthew's SSD; select or copy a profile
+for another machine. Local `/Volumes/...` evidence links are not hosted downloads.
+
+Start with [the current integration](integration/README.md). For installation,
+one-command checks and native builds, see [CONTRIBUTING.md](CONTRIBUTING.md).
+The [module map](ARCHITECTURE.md) explains ownership and dependency boundaries.
 
 This companion project lives outside the ArduPilot checkout. Native macOS SITL connects to Gazebo Harmonic in an ARM64 Linux container. A ROS-free OpenVINS C++ runner processes recorded or live camera/IMU input. GPS-guided flight, live VIO, and an EKF3-controlled ExternalNav GPS-loss/return baseline are verified in simulation. Successful packet transmission alone does not prove EKF fusion.
 
 For a normal Mac Terminal with network/socket/SSD access, `bash host_stage1.sh --install` prepares a Python environment on the SSD, builds the pinned ArduCopter SITL checkout, and prints the two commands for the first IMU probe. If dependencies were installed but the build failed, `bash host_stage1.sh --resume` reconfigures and rebuilds using that environment without reinstalling Homebrew or Python packages. `bash host_stage1.sh --check` is a read-only preflight. The installer keeps Homebrew and pip download caches on the SSD; Homebrew's installed utilities still occupy its existing `/opt/homebrew` prefix. Do not run the installer from a sandboxed terminal.
 
-## Current status — December 7, 2026
+## Engineering status — December 7, 2026
+
+The current integration has a repository-owned CMake build against pristine,
+revision-checked OpenVINS source; shared navigation validation and loss policy;
+typed configuration schemas; and exception-safe service cleanup. Python dependencies
+and developer tools use `requirements/constraints.txt`. GitHub Actions runs Python
+checks and a separate native build/test job. CI jobs do not launch aircraft or SITL.
+
+`python check.py --native-build /path/to/build` runs all Python suites, lint,
+format checks, the scoped strict type checker, CTest and shared Python/C++ option
+fixtures. The native tests exercise the real OpenVINS state helpers; these checks
+do not establish flight performance of the new sensor updaters.
+
+## Historical simulation evidence — December 7, 2026
 
 **The requested handoff steps 1–6 are verified for the simulation scope.**
 The requirement-by-requirement evidence index is
@@ -47,8 +63,9 @@ The normal entry point is now [the modular OpenVINS integration](integration/REA
 parameter file plus explicit overlays, resolves native OpenVINS YAML and bridge
 settings, and starts one estimator. IMU, pressure and compass data come from the
 FC. The barometer/magnetometer updaters use OpenVINS's shared state/covariance.
-This new path has been compiled and its configuration inspected; it has not
-undergone new flight or performance runs. Existing results below concern the
+This path has been compiled and checked with deterministic configuration,
+sensor, navigation and native updater tests. It has not undergone new flight
+or performance runs. Existing results below concern the
 earlier baseline. The selected base file is currently a labeled SITL example
 until the user's file path is supplied.
 
@@ -92,24 +109,26 @@ alignment on preceding GPS-assisted motion with scale fixed at one. The viewer
 instead plots replayed OpenVINS error. Neither result establishes real-world
 accuracy; the degraded-image replay can drift several meters.
 
-## Read the implementation in this order
+## Read the current implementation in this order
 
-1. `simulation/prepare_vio_config.py` and `simulation/export_truth.py`: optical,
-   IMU and world frames, camera geometry, and separate evaluation truth.
-2. `fc_imu_input.py` and `run_euroc_mono.cpp`: timestamped sensor ingestion and
-   the calls that feed the upstream OpenVINS estimator. The CSV transport is a
-   development interface, replaceable by hardware queues without ROS.
-3. `align_vio_fc.py`: estimate a rigid rotation/translation plus effective clock
-   offset during GPS overlap, then test it on held-out motion. No scale fitting
-   is allowed for metric VIO.
-4. `native_vio_adapter.py`, `openvins_adapter.py`, `tracking_health.py`: convert
-   orientation/velocity/covariance and distinguish a fresh estimate from one
-   that remains supported and trustworthy after a loss.
-5. `vio_sender.py` and `simulation/fly_pattern.py`: transport versus supervisory
-   actions; source switching, GPS removal, loss detection and LAND are explicit.
-6. `simulation/analyze_flight.py`, `analyze_bin.py` and the audit scripts:
-   combine independent trajectory error, receiver evidence and EKF status.
-   Neither a successful send nor a small fitted error alone proves fusion.
+1. `integrate.py`, `integration/schema.py`, then `integration/config.py`: typed
+   configuration, parameter precedence and a resolved copy of each session's inputs.
+2. `integration/processes.py` and `integration/runtime.py`: service ownership,
+   FC readback, input routing and shutdown. They do not automatically arm or fly.
+3. `integration/sensors.py`: FC measurement units, timestamps and camera coverage.
+4. `run_euroc_mono.cpp` and `integration/openvins/`: camera/IMU delivery,
+   measurement models and corrections to the single OpenVINS state/covariance.
+5. `integration/estimates.py`, `integration/navigation.py`, `openvins_adapter.py`
+   and `odometry.py`: shared health policy, initial frame registration, frame
+   conversion and MAVLink output.
+6. `tests/test_integration.py`, `tests/test_config_contract.py` and
+   `tests/native/test_fc_aiding.cpp`: executable examples of contracts and failure cases.
+
+The historical experiment path uses `run_gazebo_smoke.py`, `fc_imu_input.py`,
+`align_vio_fc.py`, `vio_sender.py` and `simulation/fly_pattern.py`. Its GPS-overlap
+calibration and supervisor-driven source switching differ from the normal launcher.
+Its adapter and watchdog reuse the current shared estimate policy; experiment
+orchestration remains separate. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Vertical slice and gates
 

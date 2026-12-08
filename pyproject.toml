@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vio-sitl-companion"
+version = "0.2.0"
+description = "ROS-free OpenVINS and ArduPilot integration workbench"
+requires-python = ">=3.12"
+dependencies = ["numpy", "PyYAML", "pymavlink"]
+
+[project.scripts]
+vio-integrate = "integrate:main"
+vio-check = "check:main"
+
+[tool.setuptools]
+py-modules = ["align_vio_fc", "analyze_bin", "auto_align", "build_openvins_reference", "build_openvins_replay", "evaluate_replay", "fc_imu_input", "fetch_euroc", "integrate", "monitor_vio_age", "native_vio_adapter", "odometry", "openvins_adapter", "probe_imu", "run_camera_only", "run_gazebo_smoke", "run_imu_smoke", "tracking_health", "transport_fault", "vio_sender", "vio_source", "check"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["integration*", "simulation*", "aiding*", "control*", "viewer*", "guide*", "config*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+integration = ["openvins/*.h"]
+config = ["*.yaml", "openvins/*.yaml", "ardupilot/*.parm", "ardupilot/*.txt"]
+viewer = ["*.html", "*.css", "*.js"]
+control = ["*.html", "*.css", "*.js"]
+guide = ["*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+python_files = ["test_*.py"]
+norecursedirs = [".git", ".venv", "build", "runs", "sessions"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["build", "runs", "sessions"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# MAVLINK20 must be set before pymavlink is imported.
+"odometry.py" = ["E402"]
+"vio_sender.py" = ["E402"]
+"integration/runtime.py" = ["E402"]
+
+[tool.mypy]
+files = ["integration/schema.py", "integration/estimates.py", "integration/frames.py"]
+strict = true
+follow_imports = "silent"
+ignore_missing_imports = true

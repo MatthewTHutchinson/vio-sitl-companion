@@ -1,0 +1,14 @@
+-r runtime.txt
+setuptools
+wheel
+future
+lxml
+MAVProxy
+gnureadline
+pexpect
+geocoder
+empy
+dronecan
+pyserial
+junitparser
+psutil

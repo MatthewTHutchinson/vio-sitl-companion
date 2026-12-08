@@ -1,0 +1,99 @@
+[
+  {
+    "name": "default",
+    "patch": {},
+    "valid": true
+  },
+  {
+    "name": "both_disabled",
+    "patch": {
+      "barometer_enabled": false,
+      "magnetometer_enabled": false
+    },
+    "valid": true
+  },
+  {
+    "name": "zero_random_walk",
+    "patch": {
+      "barometer_bias_walk_m_sqrt_s": 0
+    },
+    "valid": true
+  },
+  {
+    "name": "zero_pressure_noise",
+    "patch": {
+      "barometer_sigma_m": 0
+    },
+    "valid": false
+  },
+  {
+    "name": "zero_mag_noise",
+    "patch": {
+      "magnetometer_sigma_ut": 0
+    },
+    "valid": false
+  },
+  {
+    "name": "zero_pressure_reference",
+    "patch": {
+      "pressure_reference_hpa": 0
+    },
+    "valid": false
+  },
+  {
+    "name": "zero_gate",
+    "patch": {
+      "barometer_gate_nis": 0
+    },
+    "valid": false
+  },
+  {
+    "name": "negative_age",
+    "patch": {
+      "max_measurement_age_s": -1
+    },
+    "valid": false
+  },
+  {
+    "name": "zero_bracket",
+    "patch": {
+      "max_pose_interpolation_s": 0
+    },
+    "valid": false
+  },
+  {
+    "name": "reversed_field_bounds",
+    "patch": {
+      "magnetometer_min_ut": 90,
+      "magnetometer_max_ut": 20
+    },
+    "valid": false
+  },
+  {
+    "name": "typo",
+    "patch": {
+      "magnetometer_enabld": true
+    },
+    "valid": false
+  },
+  {
+    "name": "string_noise",
+    "patch": {
+      "magnetometer_sigma_ut": "0.3"
+    },
+    "valid": false
+  },
+  {
+    "name": "missing",
+    "remove": "max_measurement_age_s",
+    "patch": {},
+    "valid": false
+  },
+  {
+    "name": "numeric_boolean",
+    "patch": {
+      "barometer_enabled": 1
+    },
+    "valid": false
+  }
+]

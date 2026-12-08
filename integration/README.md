@@ -10,8 +10,9 @@ camera's IMU is not part of this input adapter.
 
 ## Start here
 
-Use the SSD environment (NumPy, PyYAML and pymavlink are already installed).
-Run from the repository root:
+Install the editable package and constrained dependencies using
+[CONTRIBUTING.md](../CONTRIBUTING.md), then run from the repository root.
+The default profile uses the SSD environment:
 
 ```sh
 sitl_python=/Volumes/Extreme-SSD-APFS/Development/vio-sitl/env/sitl-py312/bin/python
@@ -50,7 +51,7 @@ profile. Apply the generated `.parm` through your normal FC workflow.
 
 | File | Owns |
 |---|---|
-| `config/project.yaml` | File selection, SSD/build paths, service commands, session timing |
+| `config/project.yaml` | File selection, explicit native dependency prefixes, SSD/build paths, service commands, session timing |
 | Your `vehicle.parm` | Base vehicle parameters |
 | `config/ardupilot/openvins-integration.parm` | Explicit ExternalNav overrides, pinned to Copter 4.6.3 |
 | `config/ardupilot/sitl.parm` | Simulator-only overrides |
@@ -62,7 +63,9 @@ profile. Apply the generated `.parm` through your normal FC workflow.
 All operational tuning for this entry point belongs in these files. Frame and
 unit conventions, the pressure-height formula and numerical differentiation
 resolution are mathematical implementation details, not tuning switches.
-Unsupported input combinations fail explicitly instead of silently falling back.
+`integration/schema.py` validates complete nested schemas and rejects unknown keys,
+wrong types and invalid bounds before services start. Python and C++ aiding parsers
+share valid/invalid test fixtures. Unsupported combinations fail explicitly.
 The old experiment scripts retain their previous interfaces and are not used as
 the normal launcher.
 
@@ -143,12 +146,19 @@ being enabled with these updaters.
 
 ## Reading the code
 
-Read `config.py:resolve`, `runtime.py:run_session`, `sensors.py:FCStreams.accept`,
+Read `schema.py`, `config.py:resolve`, `runtime.py:run_session`, `sensors.py:FCStreams.accept`,
 the native runner camera loop, `openvins/FcAiding.h:Updater`, then
-`navigation.py:Navigation.convert`. These follow configuration → input → shared
+`estimates.py` and `navigation.py:Navigation.convert`. These follow configuration → input → shared
 state updates → frame registration → output.
 
-Implementation status: native build and configuration parsing checked. No new
-comparison runs, fault campaigns, simulator flights or hardware trials were
-performed for this change, as requested. Earlier flight results describe the
-previous baseline, not validation of the new auxiliary updaters.
+Validation includes the full Python suite, shared Python/C++ configuration fixtures,
+a pristine-source native build and deterministic native tests for Jacobians,
+covariance initialization/correlation, one-time sample consumption and outlier/age
+rejection. No new simulator flights or hardware trials were performed during this
+refactor. Earlier flight results describe the historical baseline.
+
+The native target and test definitions live in the repository's root `CMakeLists.txt`.
+`openvins.source` points to a clean repository root at the pinned revision; the build
+never copies files into it. `openvins.prefix_paths` declares dependency installations
+explicitly. The default output is `build/companion` on the SSD, leaving historical
+`build/openvins` artifacts available for reproducing earlier experiments.

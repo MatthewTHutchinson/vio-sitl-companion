@@ -13,10 +13,15 @@ ardupilot:
   available_parameters: ardupilot/available-copter-4.6.3.txt
   unknown_parameter_policy: report
 openvins:
-  binary: ${workspace}/build/openvins/run_euroc_mono
-  source: ${workspace}/src/open_vins-macos/ov_msckf
-  build: ${workspace}/build/openvins
-  cmake: /Volumes/Extreme-SSD-APFS/Development/PerceptionLab/venv/bin/cmake
+  binary: ${workspace}/build/companion/run_euroc_mono
+  source: ${workspace}/src/open_vins
+  build: ${workspace}/build/companion
+  cmake: ${workspace}/env/sitl-py312/bin/cmake
+  # Explicit dependency locations; no inherited CMake cache.
+  prefix_paths:
+    - ${workspace}/native
+    - /Volumes/Extreme-SSD-APFS/Development/PerceptionLab/native
+    - /opt/homebrew/opt/boost
   build_jobs: 2
   estimator: openvins/estimator_config.yaml
   aiding: openvins/fc_aiding.yaml

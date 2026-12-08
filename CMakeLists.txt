@@ -1,0 +1,58 @@
+cmake_minimum_required(VERSION 3.20)
+project(vio_companion LANGUAGES CXX)
+include(CTest)
+find_package(Git REQUIRED)
+set(OPENVINS_SOURCE "" CACHE PATH "Pristine pinned OpenVINS repository root")
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${OPENVINS_SOURCE}" rev-parse HEAD
+  OUTPUT_VARIABLE OPENVINS_REV OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.json" DEPENDENCIES)
+string(JSON OPENVINS_PIN GET "${DEPENDENCIES}" open_vins)
+if(NOT OPENVINS_REV STREQUAL OPENVINS_PIN)
+  message(FATAL_ERROR "OpenVINS revision differs from dependencies.json")
+endif()
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${OPENVINS_SOURCE}" status --porcelain
+  OUTPUT_VARIABLE OPENVINS_DIRTY COMMAND_ERROR_IS_FATAL ANY)
+if(OPENVINS_DIRTY)
+  message(FATAL_ERROR "Use a clean OpenVINS checkout; this build never patches upstream")
+endif()
+find_package(Eigen3 3.4 REQUIRED NO_MODULE)
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs video features2d calib3d)
+find_package(Boost REQUIRED COMPONENTS filesystem thread date_time)
+find_package(Ceres 2.1 REQUIRED)
+# Match upstream's ROS-free sources without invoking its ROS CMake or changing
+# dependency sources. Revisit these exclusions when updating the upstream pin.
+file(GLOB_RECURSE CORE CONFIGURE_DEPENDS "${OPENVINS_SOURCE}/ov_core/src/*.cpp")
+list(FILTER CORE EXCLUDE REGEX "/test_[^/]*\\.cpp$")
+file(GLOB_RECURSE INIT CONFIGURE_DEPENDS "${OPENVINS_SOURCE}/ov_init/src/*.cpp")
+list(FILTER INIT EXCLUDE REGEX "/(test_[^/]*|Simulator)\\.cpp$")
+set(MSCKF)
+foreach(FILE dummy.cpp sim/Simulator.cpp state/State.cpp state/StateHelper.cpp state/Propagator.cpp
+    core/VioManager.cpp core/VioManagerHelper.cpp update/UpdaterHelper.cpp update/UpdaterMSCKF.cpp
+    update/UpdaterSLAM.cpp update/UpdaterZeroVelocity.cpp)
+  list(APPEND MSCKF "${OPENVINS_SOURCE}/ov_msckf/src/${FILE}")
+endforeach()
+add_library(openvins_native STATIC ${CORE} ${INIT} ${MSCKF})
+target_compile_features(openvins_native PUBLIC cxx_std_17)
+target_compile_definitions(openvins_native PUBLIC ROS_AVAILABLE=0 ENABLE_ARUCO_TAGS=0)
+target_include_directories(openvins_native PUBLIC
+  "${OPENVINS_SOURCE}/ov_core/src" "${OPENVINS_SOURCE}/ov_init/src"
+  "${OPENVINS_SOURCE}/ov_msckf/src" ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(openvins_native PUBLIC Eigen3::Eigen Ceres::ceres
+  Boost::filesystem Boost::thread Boost::date_time ${OpenCV_LIBS})
+add_executable(run_euroc_mono run_euroc_mono.cpp)
+target_include_directories(run_euroc_mono PRIVATE integration/openvins)
+target_link_libraries(run_euroc_mono PRIVATE openvins_native)
+set(REFERENCE_LOGGED_SOURCE "" CACHE FILEPATH "Optional generated diagnostic source")
+if(REFERENCE_LOGGED_SOURCE)
+  add_executable(run_reference_logged "${REFERENCE_LOGGED_SOURCE}")
+  target_link_libraries(run_reference_logged PRIVATE openvins_native)
+endif()
+if(BUILD_TESTING)
+  add_executable(test_fc_aiding tests/native/test_fc_aiding.cpp)
+  target_include_directories(test_fc_aiding PRIVATE integration/openvins)
+  target_link_libraries(test_fc_aiding PRIVATE openvins_native)
+  target_compile_definitions(test_fc_aiding PRIVATE TEST_AIDING_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/config/openvins/fc_aiding.yaml")
+  add_test(NAME fc_aiding COMMAND test_fc_aiding "${CMAKE_CURRENT_BINARY_DIR}/test-data")
+endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/native-dependencies.txt"
+  "OpenVINS=${OPENVINS_REV}\nEigen=${Eigen3_VERSION}\nOpenCV=${OpenCV_VERSION}\nBoost=${Boost_VERSION}\nCeres=${Ceres_VERSION}\nCompiler=${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}\n")

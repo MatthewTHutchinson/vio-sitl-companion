@@ -20,10 +20,13 @@ def encode_vio(mav, estimate):
     omega = estimate["omega_body_rad_s"]
     pose_cov = estimate["pose_covariance_upper_triangular"]
     vel_cov = estimate["velocity_covariance_upper_triangular"]
-    if any(len(x) != n for x, n in ((q, 4), (p, 3), (v, 3), (omega, 3),
-                                     (pose_cov, 21), (vel_cov, 21))):
+    if any(
+        len(x) != n for x, n in ((q, 4), (p, 3), (v, 3), (omega, 3), (pose_cov, 21), (vel_cov, 21))
+    ):
         raise ValueError("wrong vector or covariance length")
-    if not all(math.isfinite(float(n)) for part in (q, p, v, omega, pose_cov, vel_cov) for n in part):
+    if not all(
+        math.isfinite(float(n)) for part in (q, p, v, omega, pose_cov, vel_cov) for n in part
+    ):
         raise ValueError("nonfinite VIO state or covariance")
     if abs(sum(float(n) ** 2 for n in q) - 1) > 0.02:
         raise ValueError("body-to-NED quaternion is not normalized")
@@ -37,8 +40,19 @@ def encode_vio(mav, estimate):
         raise ValueError("invalid quality, timestamp or reset counter")
 
     os.environ.setdefault("MAVLINK20", "1")
-    from pymavlink import mavutil
+    from integration.mavlink import mavutil
+
     return mav.odometry_encode(
-        time_us, mavutil.mavlink.MAV_FRAME_LOCAL_FRD,
-        mavutil.mavlink.MAV_FRAME_BODY_FRD, *p, q, *v, *omega,
-        pose_cov, vel_cov, reset, mavutil.mavlink.MAV_ESTIMATOR_TYPE_VISION, quality)
+        time_us,
+        mavutil.mavlink.MAV_FRAME_LOCAL_FRD,
+        mavutil.mavlink.MAV_FRAME_BODY_FRD,
+        *p,
+        q,
+        *v,
+        *omega,
+        pose_cov,
+        vel_cov,
+        reset,
+        mavutil.mavlink.MAV_ESTIMATOR_TYPE_VISION,
+        quality,
+    )

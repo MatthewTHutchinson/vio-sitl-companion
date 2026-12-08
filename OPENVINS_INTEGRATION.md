@@ -1,5 +1,10 @@
 # OpenVINS integration contract
 
+> Historical experiment notes. The current launcher, build and reading order are in
+> [integration/README.md](integration/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+> The current build uses pristine source and repository-owned CMake targets.
+
+
 OpenVINS is the selected first estimator. Its pinned ROS-free C++ library now runs monocular dataset replay and live simulator camera/IMU input on this Mac. The simulator-direct IMU estimator has completed EKF-controlled GPS-denied flight; the flight-controller IMU estimator has also completed a short GPS-denied simulated flight (run `gazebo-coupled-20261206T214408Z`). These are simulation results, not Orin or physical-camera validation. See the README for current run evidence; historical checkpoints below describe earlier stages. Its upstream ROS 2 node `ov_msckf/run_subscribe_msckf` subscribes to `sensor_msgs/Imu` (default `/imu0`) and mono `sensor_msgs/Image` (default `/cam0/image_raw`, converted to `MONO8`). The `odomimu` publication is `nav_msgs/Odometry`: `header.frame_id=global`, `child_frame_id=imu`, pose of the IMU, linear velocity in `global`, and angular velocity explicitly marked as unestimated in the source. The ROS `header.stamp` is the propagated state time, so keep a raw input log too. Consult the exact pinned upstream revision when creating its YAML calibration files.
 
 ## First live gates

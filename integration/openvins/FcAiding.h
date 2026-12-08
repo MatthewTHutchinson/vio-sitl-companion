@@ -12,151 +12,15 @@
 #include "state/StateHelper.h"
 #include "types/Vec.h"
 
+#include "Options.h"
+#include "SampleTail.h"
+#include "MeasurementModels.h"
+
 namespace fc_aiding {
 using State = ov_msckf::State;
 using Helper = ov_msckf::StateHelper;
 using Type = ov_type::Type;
 using Pose = ov_type::PoseJPL;
-
-struct Options {
-  bool barometer_enabled, magnetometer_enabled;
-  double barometer_sigma_m, barometer_gate_nis, barometer_bias_walk_m_sqrt_s;
-  double pressure_reference_hpa, magnetometer_sigma_ut, magnetometer_gate_nis;
-  double magnetometer_min_ut, magnetometer_max_ut, magnetometer_max_fraction_change;
-  double max_pose_interpolation_s, max_measurement_age_s;
-
-  explicit Options(const std::string &path) {
-    cv::FileStorage f(path, cv::FileStorage::READ);
-    if (!f.isOpened()) throw std::runtime_error("cannot open FC aiding configuration");
-    auto number = [&](const char *key) {
-      if (f[key].empty()) throw std::runtime_error(std::string("missing aiding option: ")+key);
-      double v; f[key] >> v;
-      if (!std::isfinite(v) || v < 0) throw std::runtime_error(std::string("invalid aiding option: ")+key);
-      return v;
-    };
-    auto boolean = [&](const char *key) {
-      if(f[key].empty()) throw std::runtime_error(std::string("missing aiding option: ")+key);
-      if(f[key].isString()) {
-        std::string v;f[key]>>v;
-        if(v!="true" && v!="false") throw std::runtime_error("invalid aiding boolean");
-        return v=="true";
-      }
-      double v=number(key);
-      if(v!=0 && v!=1) throw std::runtime_error("invalid aiding boolean");
-      return v!=0;
-    };
-    barometer_enabled = boolean("barometer_enabled");
-    magnetometer_enabled = boolean("magnetometer_enabled");
-    barometer_sigma_m = number("barometer_sigma_m");
-    barometer_gate_nis = number("barometer_gate_nis");
-    barometer_bias_walk_m_sqrt_s = number("barometer_bias_walk_m_sqrt_s");
-    pressure_reference_hpa = number("pressure_reference_hpa");
-    magnetometer_sigma_ut = number("magnetometer_sigma_ut");
-    magnetometer_gate_nis = number("magnetometer_gate_nis");
-    magnetometer_min_ut = number("magnetometer_min_ut");
-    magnetometer_max_ut = number("magnetometer_max_ut");
-    magnetometer_max_fraction_change = number("magnetometer_max_fraction_change");
-    max_pose_interpolation_s = number("max_pose_interpolation_s");
-    max_measurement_age_s = number("max_measurement_age_s");
-    if (barometer_sigma_m <= 0 || magnetometer_sigma_ut <= 0 || pressure_reference_hpa <= 0 ||
-        barometer_gate_nis <= 0 || magnetometer_gate_nis <= 0 || max_pose_interpolation_s <= 0 ||
-        max_measurement_age_s <= 0 || magnetometer_min_ut >= magnetometer_max_ut)
-      throw std::runtime_error("nonpositive noise/gate or invalid aiding bounds");
-  }
-};
-
-struct Sample { double time; Eigen::VectorXd value; };
-
-// Read complete appended rows only. One look-ahead sample retains future data.
-// CSV timestamps use the input IMU clock; pressure is hPa and field is microtesla.
-class SampleTail {
-  std::ifstream file;
-  int dimensions;
-  double last = -1;
-public:
-  std::optional<Sample> next;
-  SampleTail(const std::string &path, int n):file(path),dimensions(n) {
-    if (!file) throw std::runtime_error("missing sensor input: "+path);
-  }
-  void peek() {
-    if (next) return;
-    while (true) {
-      file.clear(); auto start = file.tellg(); std::string line;
-      if (!std::getline(file,line) || file.eof()) {file.clear();file.seekg(start);return;}
-      if (line.empty() || line[0]=='#') continue;
-      std::stringstream ss(line); std::string token;
-      std::getline(ss,token,','); Sample s{std::stod(token)*1e-9,Eigen::VectorXd(dimensions)};
-      for(int i=0;i<dimensions;i++) {
-        if(!std::getline(ss,token,',')) throw std::runtime_error("incomplete auxiliary sample");
-        s.value(i)=std::stod(token);
-      }
-      if (!std::isfinite(s.time) || s.time<=last || !s.value.allFinite())
-        throw std::runtime_error("invalid or reversed auxiliary sample");
-      last=s.time; next=s; return;
-    }
-  }
-};
-
-// A sample between two camera epochs measures interpolated historical poses.
-// Keeping BOTH clones in H lets OpenVINS retain their cross-covariance with the
-// current IMU state. No old measurement is stamped with the current image time.
-struct PoseBracket {
-  std::vector<std::shared_ptr<Pose>> poses;
-  double alpha = 0;
-  std::vector<std::shared_ptr<Type>> order() const {
-    return std::vector<std::shared_ptr<Type>>(poses.begin(),poses.end());
-  }
-  Eigen::Vector3d position() const {
-    if(poses.size()==1) return poses[0]->pos();
-    return (1-alpha)*poses[0]->pos()+alpha*poses[1]->pos();
-  }
-  Eigen::Matrix3d rotation(bool fej=false) const {
-    Eigen::Matrix3d a=fej?poses[0]->Rot_fej():poses[0]->Rot();
-    if(poses.size()==1) return a;
-    Eigen::Matrix3d b=fej?poses[1]->Rot_fej():poses[1]->Rot();
-    return Eigen::Quaterniond(a).slerp(alpha,Eigen::Quaterniond(b)).toRotationMatrix();
-  }
-};
-
-inline std::optional<PoseBracket> bracket(const std::shared_ptr<State> &state,double t,double max_gap) {
-  auto poses=state->_clones_IMU;
-  // ZUPT can advance the active state without making a camera clone.
-  poses[state->_timestamp]=state->_imu->pose();
-  auto hi=poses.lower_bound(t);
-  if(hi!=poses.end() && std::abs(hi->first-t)<1e-8) return PoseBracket{{hi->second},0};
-  if(hi==poses.begin() || hi==poses.end()) return std::nullopt;
-  auto lo=std::prev(hi); double gap=hi->first-lo->first;
-  if(gap<=0 || gap>max_gap) return std::nullopt;
-  return PoseBracket{{lo->second,hi->second},(t-lo->first)/gap};
-}
-
-inline Eigen::MatrixXd height_jacobian(const PoseBracket &b) {
-  Eigen::MatrixXd H=Eigen::MatrixXd::Zero(1,6*b.poses.size());
-  H(0,5)=b.poses.size()==1?1:1-b.alpha;
-  if(b.poses.size()==2) H(0,11)=b.alpha;
-  return H;
-}
-
-// Differentiate the SO(3) interpolation, not Euler angles. JPL's local error is
-// R_true=Exp(-dtheta)*R. Central differences explicitly follow that convention.
-// If FEJ is enabled, evaluate all Jacobians at first estimates, as OpenVINS does.
-inline Eigen::MatrixXd field_jacobian(const PoseBracket &b,const Eigen::Vector3d &field,bool fej) {
-  Eigen::MatrixXd H=Eigen::MatrixXd::Zero(3,6*b.poses.size());
-  const double eps=1e-6; // numerical derivative resolution, not sensor tuning
-  std::vector<Eigen::Matrix3d> R;
-  for(const auto &p:b.poses) R.push_back(fej?p->Rot_fej():p->Rot());
-  for(size_t i=0;i<R.size();i++) for(int axis=0;axis<3;axis++) {
-    auto evaluate=[&](double d) -> Eigen::Vector3d {
-      auto perturbed=R;
-      perturbed[i]=Eigen::AngleAxisd(-d,Eigen::Vector3d::Unit(axis)).toRotationMatrix()*R[i];
-      Eigen::Matrix3d at=perturbed[0];
-      if(R.size()==2) at=Eigen::Quaterniond(perturbed[0]).slerp(b.alpha,Eigen::Quaterniond(perturbed[1])).toRotationMatrix();
-      return at*field;
-    };
-    H.col(6*i+axis)=(evaluate(eps)-evaluate(-eps))/(2*eps);
-  }
-  return H;
-}
 
 class Updater {
   Options options;

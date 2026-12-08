@@ -4,7 +4,6 @@ import argparse
 import json
 from collections import Counter, defaultdict
 
-
 FIELDS = {"PARM", "GPS", "VISP", "VISV", "XKFS", "XKF1", "XKF3", "XKF4"}
 
 
@@ -19,7 +18,15 @@ def summarize(messages):
     source_sets = defaultdict(set)
     vision = defaultdict(Counter)
     ekf = defaultdict(Counter)
-    external_windows = defaultdict(lambda: dict(rows=0, position_or_velocity_timeouts=0, fault_rows=0, max_velocity_test_ratio=0., max_position_test_ratio=0.))
+    external_windows = defaultdict(
+        lambda: dict(
+            rows=0,
+            position_or_velocity_timeouts=0,
+            fault_rows=0,
+            max_velocity_test_ratio=0.0,
+            max_position_test_ratio=0.0,
+        )
+    )
     first_last = {}
     current_set = {}
     for msg in messages:
@@ -32,7 +39,18 @@ def summarize(messages):
             first_last.setdefault(kind, [t, t])[1] = t
         if kind == "PARM":
             key = value(msg, "Name")
-            if key and (key.startswith("EK3_SRC") or key in {"VISO_TYPE", "VISO_QUAL_MIN", "EK3_LOG_LEVEL", "AHRS_EKF_TYPE", "EK3_ENABLE", "SIM_GPS_DISABLE"}):
+            if key and (
+                key.startswith("EK3_SRC")
+                or key
+                in {
+                    "VISO_TYPE",
+                    "VISO_QUAL_MIN",
+                    "EK3_LOG_LEVEL",
+                    "AHRS_EKF_TYPE",
+                    "EK3_ENABLE",
+                    "SIM_GPS_DISABLE",
+                }
+            ):
                 parameters[key] = value(msg, "Value")
                 parameter_history.append(dict(time_us=t, name=key, value=parameters[key]))
         elif kind == "XKFS":
@@ -47,11 +65,15 @@ def summarize(messages):
             core = value(msg, "C")
             if current_set.get(core) == 1:
                 window = external_windows[core]
-                window['rows'] += 1
-                window['position_or_velocity_timeouts'] += bool(int(value(msg, 'TS', 0)) & 3)
-                window['fault_rows'] += bool(value(msg, 'FS', 0))
-                window['max_velocity_test_ratio'] = max(window['max_velocity_test_ratio'], value(msg, 'SV', 0.))
-                window['max_position_test_ratio'] = max(window['max_position_test_ratio'], value(msg, 'SP', 0.))
+                window["rows"] += 1
+                window["position_or_velocity_timeouts"] += bool(int(value(msg, "TS", 0)) & 3)
+                window["fault_rows"] += bool(value(msg, "FS", 0))
+                window["max_velocity_test_ratio"] = max(
+                    window["max_velocity_test_ratio"], value(msg, "SV", 0.0)
+                )
+                window["max_position_test_ratio"] = max(
+                    window["max_position_test_ratio"], value(msg, "SP", 0.0)
+                )
             if value(msg, "TS") is not None and int(value(msg, "TS")) & 3:
                 ekf[core]["position_or_velocity_timeout"] += 1
         elif kind == "XKF3":
@@ -66,7 +88,8 @@ def summarize(messages):
         "controller_estimator_warning": (
             "Simulator-state AHRS was configured; flight success cannot prove EKF-controlled navigation"
             if any(x["name"] == "AHRS_EKF_TYPE" and x["value"] == 10 for x in parameter_history)
-            else "Verify AHRS_EKF_TYPE=3 during the entire tested flight and inspect active-EKF messages"),
+            else "Verify AHRS_EKF_TYPE=3 during the entire tested flight and inspect active-EKF messages"
+        ),
         "source_sets_by_core_zero_based": {str(k): sorted(v) for k, v in source_sets.items()},
         "vision_frontend": {k: dict(v) for k, v in vision.items()},
         "ekf": {str(k): dict(v) for k, v in ekf.items()},
@@ -86,9 +109,10 @@ def main():
     parser.add_argument("bin_log", help="ArduPilot DataFlash .BIN file")
     parser.add_argument("--output", help="optional JSON report path")
     args = parser.parse_args()
-    from pymavlink import mavutil
+    from integration.mavlink import mavutil
 
     reader = mavutil.mavlink_connection(args.bin_log)
+
     def messages():
         while (msg := reader.recv_match(type=list(FIELDS))) is not None:
             yield msg

@@ -97,7 +97,7 @@ Use the SSD Python environment. The only newly installed dependency was SciPy
 ```sh
 sitl_python=/Volumes/Extreme-SSD-APFS/Development/vio-sitl/env/sitl-py312/bin/python
 "$sitl_python" -m pip install -r aiding/requirements.txt
-"$sitl_python" -m unittest discover -s aiding -p 'test_*.py'
+"$sitl_python" -m pytest aiding
 "$sitl_python" aiding/replay.py EXISTING_RUN NEW_OUTPUT_DIRECTORY
 ```
 

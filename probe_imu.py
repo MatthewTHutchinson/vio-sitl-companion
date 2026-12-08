@@ -8,10 +8,20 @@ import statistics
 import time
 from collections import defaultdict
 
-
-FIELDS = ["type", "imu_id", "message_time_us", "receive_monotonic_ns", "receive_wall_ns",
-          "ax_m_s2", "ay_m_s2", "az_m_s2", "gx_rad_s", "gy_rad_s", "gz_rad_s",
-          "fields_updated"]
+FIELDS = [
+    "type",
+    "imu_id",
+    "message_time_us",
+    "receive_monotonic_ns",
+    "receive_wall_ns",
+    "ax_m_s2",
+    "ay_m_s2",
+    "az_m_s2",
+    "gx_rad_s",
+    "gy_rad_s",
+    "gz_rad_s",
+    "fields_updated",
+]
 
 
 def sample(message, receive_monotonic_ns, receive_wall_ns):
@@ -23,17 +33,20 @@ def sample(message, receive_monotonic_ns, receive_wall_ns):
         a_scale, g_scale = 9.80665 / 1000, 0.001
     else:
         a_scale, g_scale = 1.0, 1.0
-    return dict(type=kind, imu_id=getattr(message, "id", 0),
-                message_time_us=int(message.time_usec),
-                receive_monotonic_ns=receive_monotonic_ns,
-                receive_wall_ns=receive_wall_ns,
-                ax_m_s2=float(message.xacc) * a_scale,
-                ay_m_s2=float(message.yacc) * a_scale,
-                az_m_s2=float(message.zacc) * a_scale,
-                gx_rad_s=float(message.xgyro) * g_scale,
-                gy_rad_s=float(message.ygyro) * g_scale,
-                gz_rad_s=float(message.zgyro) * g_scale,
-                fields_updated=getattr(message, "fields_updated", ""))
+    return dict(
+        type=kind,
+        imu_id=getattr(message, "id", 0),
+        message_time_us=int(message.time_usec),
+        receive_monotonic_ns=receive_monotonic_ns,
+        receive_wall_ns=receive_wall_ns,
+        ax_m_s2=float(message.xacc) * a_scale,
+        ay_m_s2=float(message.yacc) * a_scale,
+        az_m_s2=float(message.zacc) * a_scale,
+        gx_rad_s=float(message.xgyro) * g_scale,
+        gy_rad_s=float(message.ygyro) * g_scale,
+        gz_rad_s=float(message.zgyro) * g_scale,
+        fields_updated=getattr(message, "fields_updated", ""),
+    )
 
 
 def summarize(rows):
@@ -68,18 +81,30 @@ def main():
     if not math.isfinite(args.rate) or args.rate <= 0 or args.duration <= 0:
         parser.error("duration and rate must be positive and finite")
     os.environ.setdefault("MAVLINK20", "1")
-    from pymavlink import mavutil
+    from integration.mavlink import mavutil
 
     link = mavutil.mavlink_connection(args.endpoint, source_system=245)
     heartbeat = link.wait_heartbeat(timeout=15)
     if heartbeat is None:
         raise SystemExit("No heartbeat: configure an SITL output to this endpoint")
     interval = round(1e6 / args.rate)
-    for message_id in (mavutil.mavlink.MAVLINK_MSG_ID_RAW_IMU,
-                       mavutil.mavlink.MAVLINK_MSG_ID_HIGHRES_IMU):
-        link.mav.command_long_send(link.target_system, link.target_component,
-                                   mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
-                                   message_id, interval, 0, 0, 0, 0, 0)
+    for message_id in (
+        mavutil.mavlink.MAVLINK_MSG_ID_RAW_IMU,
+        mavutil.mavlink.MAVLINK_MSG_ID_HIGHRES_IMU,
+    ):
+        link.mav.command_long_send(
+            link.target_system,
+            link.target_component,
+            mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
+            0,
+            message_id,
+            interval,
+            0,
+            0,
+            0,
+            0,
+            0,
+        )
     rows = []
     acks = []
     deadline = time.monotonic() + args.duration
@@ -88,7 +113,10 @@ def main():
         recv_mono, recv_wall = time.monotonic_ns(), time.time_ns()
         if msg is None:
             continue
-        if msg.get_type() == "COMMAND_ACK" and msg.command == mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL:
+        if (
+            msg.get_type() == "COMMAND_ACK"
+            and msg.command == mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL
+        ):
             acks.append(int(msg.result))
         row = sample(msg, recv_mono, recv_wall)
         if row is not None:

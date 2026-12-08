@@ -1,2 +1,2 @@
-# Additional dependency for the existing SSD environment (NumPy/pymavlink required).
-scipy==1.18.1
+# Offline analysis dependencies.
+-r ../requirements/analysis.txt

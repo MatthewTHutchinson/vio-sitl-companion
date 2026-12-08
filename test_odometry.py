@@ -12,18 +12,27 @@ def covariance():
 
 
 def estimate():
-    return dict(source="vio", frame="local_ned", child_frame="body_frd",
-                time_us=1234567, p_ned_m=[1, 2, -3], q_ned_body_wxyz=[1, 0, 0, 0],
-                v_body_m_s=[0.1, 0, 0], omega_body_rad_s=[0, 0, 0],
-                pose_covariance_upper_triangular=covariance(),
-                velocity_covariance_upper_triangular=covariance(),
-                reset_counter=0, quality=80)
+    return dict(
+        source="vio",
+        frame="local_ned",
+        child_frame="body_frd",
+        time_us=1234567,
+        p_ned_m=[1, 2, -3],
+        q_ned_body_wxyz=[1, 0, 0, 0],
+        v_body_m_s=[0.1, 0, 0],
+        omega_body_rad_s=[0, 0, 0],
+        pose_covariance_upper_triangular=covariance(),
+        velocity_covariance_upper_triangular=covariance(),
+        reset_counter=0,
+        quality=80,
+    )
 
 
 class OdometryTest(unittest.TestCase):
     def test_encoded_frames_and_units(self):
         os.environ["MAVLINK20"] = "1"
         from pymavlink import mavutil
+
         mav = mavutil.mavlink.MAVLink(None)
         msg = encode_vio(mav, estimate())
         parsed = mavutil.mavlink.MAVLink(None)
@@ -39,6 +48,7 @@ class OdometryTest(unittest.TestCase):
     def test_rejects_truth_and_unusable_covariance(self):
         os.environ["MAVLINK20"] = "1"
         from pymavlink import mavutil
+
         mav = mavutil.mavlink.MAVLink(None)
         truth = estimate() | {"source": "truth"}
         with self.assertRaises(ValueError):
