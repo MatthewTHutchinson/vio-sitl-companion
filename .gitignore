@@ -14,3 +14,6 @@ build/
 runs/
 datasets/
 models/
+# Personal vehicle parameters and generated configuration remain local.
+config/local/
+sessions/

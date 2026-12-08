@@ -1,0 +1,14 @@
+%YAML:1.0
+cam0:
+  T_imu_cam:
+    - [0.0, 0.0, 1.0, 0.12]
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, -0.05]
+    - [0.0, 0.0, 0.0, 1.0]
+  cam_overlaps: []
+  camera_model: pinhole
+  distortion_coeffs: [0.0, 0.0, 0.0, 0.0]
+  distortion_model: radtan
+  intrinsics: [554.2562866210938, 554.2563056945801, 320, 240]
+  resolution: [640, 480]
+  rostopic: /vio/camera

@@ -1,0 +1,54 @@
+connection:
+  endpoint: udpin:127.0.0.1:14553
+  baud: 921600
+  source_system: 246
+  source_component: 197
+  target_system: 1
+  target_component: 1
+  heartbeat_timeout_s: 30.0
+  heartbeat_rate_hz: 1.0
+  poll_interval_s: 0.005
+  max_messages_per_cycle: 200
+sensors:
+  imu_message: HIGHRES_IMU
+  imu_id: 0
+  imu_rate_hz: 100.0
+  barometer_message: SCALED_PRESSURE
+  barometer_rate_hz: 10.0
+  compass_message: RAW_IMU
+  compass_rate_hz: 10.0
+  compass_imu_id: 0
+  pressure_min_hpa: 300.0
+  pressure_max_hpa: 1100.0
+  fc_to_input_offset_s: 0.0
+  camera_to_input_offset_s: 0.0
+  barometer_time_offset_s: 0.0
+  compass_time_offset_s: 0.0
+navigation:
+  output_enabled: true
+  output_rate_hz: 20.0
+  telemetry_rate_hz: 20.0
+  max_state_age_s: 0.2
+  minimum_visual_features: 10
+  max_position_variance_m2: 1.0
+  max_velocity_variance_m2_s2: 1.0
+  max_orientation_variance_rad2: 0.25
+  quality_base: 50
+  quality_per_feature: 1.0
+  tracking_loss_s: 1.0
+  input_timeout_s: 2.0
+  reset_counter: 0
+alignment:
+  mode: initial_fc_pose
+  # Coordinate registration using time-matched FC attitude/position once.
+  # This does not estimate sensor latency or require a flight maneuver.
+  history_s: 15.0
+  max_bracket_s: 0.2
+  q_body_imu_wxyz: [1.0, 0.0, 0.0, 0.0]
+  p_body_imu_m: [0.0, 0.0, 0.0]
+parameters:
+  verify_firmware_on_connect: true
+  verify_required_on_connect: true
+  timeout_s: 30.0
+  retry_interval_s: 1.0
+  tolerance: 0.00001

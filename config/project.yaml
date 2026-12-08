@@ -1,0 +1,49 @@
+schema_version: 1
+name: fixed-camera-fc-sensors
+workspace: /Volumes/Extreme-SSD-APFS/Development/vio-sitl
+run_directory: ${workspace}/sessions
+ardupilot:
+  firmware: Copter-4.6.3
+  # Replace this path when your base vehicle file is supplied; never edited in place.
+  vehicle_file: ardupilot/vehicle.example.parm
+  defaults_files: []
+  overrides_files:
+    - ardupilot/openvins-integration.parm
+    - ardupilot/sitl.parm
+  available_parameters: ardupilot/available-copter-4.6.3.txt
+  unknown_parameter_policy: report
+openvins:
+  binary: ${workspace}/build/openvins/run_euroc_mono
+  source: ${workspace}/src/open_vins-macos/ov_msckf
+  build: ${workspace}/build/openvins
+  cmake: /Volumes/Extreme-SSD-APFS/Development/PerceptionLab/venv/bin/cmake
+  build_jobs: 2
+  estimator: openvins/estimator_config.yaml
+  aiding: openvins/fc_aiding.yaml
+bridge: bridge.yaml
+camera:
+  # EuRoC-style camera rows + image files, produced by the camera adapter.
+  csv: ${run}/sensors/mav0/cam0/data.csv
+  images: ${run}/sensors/mav0/cam0/data
+  done: ${run}/sensors/capture.done
+runtime:
+  input_wait_timeout_s: 40.0
+  input_poll_ms: 5
+  shutdown_timeout_s: 5.0
+  process_start_timeout_s: 30.0
+  process_poll_s: 0.1
+  session_limit_s: 3600
+services:
+  # Commands are argument arrays, never shell strings. Delete this list to attach
+  # to an already-running FC and point camera.csv/images at your camera adapter.
+  - name: gazebo
+    command: [/usr/local/bin/docker, run, --name, '${session}', -p, '127.0.0.1:9002:9002/udp', -v, '${workspace}:/workspace', -e, 'GZ_SIM_SYSTEM_PLUGIN_PATH=/workspace/build/ardupilot_gazebo-linux', -e, 'GZ_SIM_RESOURCE_PATH=/workspace/simulation/models:/workspace/src/ardupilot_gazebo/models', 'vio-gazebo:plugin', gz, sim, -s, -r, --headless-rendering, -v, '3', /workspace/simulation/world.sdf]
+    ready_command: [/usr/local/bin/docker, inspect, -f, '{{.State.Running}}', '${session}']
+    ready_output: 'true'
+    cleanup: [/usr/local/bin/docker, rm, -f, '${session}']
+  - name: sitl
+    command: ['${workspace}/src/ardupilot/build/sitl/bin/arducopter', -S, --model, JSON, --sim-address, '127.0.0.1', --speedup, '1', --defaults, '${run}/resolved/ardupilot.parm', --home, '-35.363261,149.165230,584,353', --serial0, 'tcp:0']
+  - name: mavproxy
+    command: ['${workspace}/env/sitl-py312/bin/mavproxy.py', '--master=tcp:127.0.0.1:5760', '--out=udp:127.0.0.1:14553', --non-interactive, --mav20, '--default-modules=link,param', '--streamrate=-1']
+  - name: camera
+    command: [/usr/local/bin/docker, exec, '${session}', /workspace/build/sensor-recorder/record_sensors, '${container_run}/sensors', '${session_limit_s}']

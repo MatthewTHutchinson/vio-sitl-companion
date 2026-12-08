@@ -40,6 +40,58 @@ validated-session requirement**, not automatic relocalization. Physically
 rendered water/reflections, sustained GPS-denied endurance, robust in-flight
 re-alignment and Orin hardware validation remain unverified.
 
+## Interactive architecture guide and optional sensor aiding
+
+The normal entry point is now [the modular OpenVINS integration](integration/README.md):
+`integrate.py prepare`, `build`, and `run`. It reads the user's base ArduPilot
+parameter file plus explicit overlays, resolves native OpenVINS YAML and bridge
+settings, and starts one estimator. IMU, pressure and compass data come from the
+FC. The barometer/magnetometer updaters use OpenVINS's shared state/covariance.
+This new path has been compiled and its configuration inspected; it has not
+undergone new flight or performance runs. Existing results below concern the
+earlier baseline. The selected base file is currently a labeled SITL example
+until the user's file path is supplied.
+
+The [implementation field guide](guide/README.md) builds a standalone HTML page
+with separate flight-controller and companion diagrams, IMU/filter paths,
+an adjustable timing example, and 31 clickable source excerpts showing callers,
+inputs and outputs. Start with **Current integration**, then **IMU paths**, **Timing**
+and **Code tour**. The locally served guide is at http://127.0.0.1:8793 while its
+server is running; rebuilding and serving instructions are in the linked guide.
+
+The hardware baseline is a **fixed camera without its own IMU, using the FC
+IMU**. The gimbal camera has an IMU according to the hardware description; raw
+access, synchronization and moving transforms still need verification before
+integrating it.
+
+[The earlier barometer and compass experiment](aiding/README.md) adds an offline, commented
+error-state filter with four same-recording variants: no auxiliary aiding,
+barometer, compass and both. This is companion-side experimentation, separate
+from the barometer/compass already used by ArduPilot EKF3. It is not connected
+to the live ODOMETRY sender and does not modify OpenVINS. Shared-IMU error
+correlations remain unmodeled. The initial short healthy replay shows no
+material accuracy gain; see the guide for the measured results and limitations.
+That separate Python filter is not used by the normal integration above.
+
+## Replay viewer
+
+For the custom position/velocity controller, commented math, paired simulation
+test and camera/map comparison, see [the controller guide](control/README.md).
+The first comparison isolates control with GPS/EKF3 retained; it does not claim
+GPS-denied or 100 m validation of the new controller.
+
+The [ROS-free replay viewer](viewer/README.md) synchronizes camera images,
+actual OpenVINS feature trails, an orbitable estimated-versus-true trajectory,
+and error, uncertainty, velocity and tracking-support charts. Baseline and
+feature-loss exports are available locally; recordings remain outside Git.
+Follow the linked guide to export and start the local viewer.
+
+The baseline is a **1.5 m square at about 2 m altitude**. Its 9.8 cm metric is
+flight-controller position RMSE during 18.2 seconds of GPS loss, after rigid
+alignment on preceding GPS-assisted motion with scale fixed at one. The viewer
+instead plots replayed OpenVINS error. Neither result establishes real-world
+accuracy; the degraded-image replay can drift several meters.
+
 ## Read the implementation in this order
 
 1. `simulation/prepare_vio_config.py` and `simulation/export_truth.py`: optical,

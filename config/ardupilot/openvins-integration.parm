@@ -1,0 +1,23 @@
+# Explicit overrides for the pinned Copter 4.6.3 MAVLink bridge.
+AHRS_EKF_TYPE 3
+EK3_ENABLE 1
+VISO_TYPE 1
+# Bridge publishes the IMU/body origin; these are not camera mounting offsets.
+VISO_POS_X 0
+VISO_POS_Y 0
+VISO_POS_Z 0
+VISO_ORIENT 0
+VISO_DELAY_MS 0
+VISO_QUAL_MIN 50
+EK3_SRC_OPTIONS 0
+# GPS remains the initial source. Select source 2 explicitly when ready.
+EK3_SRC1_POSXY 3
+EK3_SRC1_VELXY 3
+EK3_SRC1_POSZ 1
+EK3_SRC1_VELZ 3
+EK3_SRC1_YAW 1
+EK3_SRC2_POSXY 6
+EK3_SRC2_VELXY 6
+EK3_SRC2_POSZ 1
+EK3_SRC2_VELZ 0
+EK3_SRC2_YAW 1

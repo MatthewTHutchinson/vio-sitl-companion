@@ -1,7 +1,8 @@
 """Convert OpenVINS odomimu fields into the explicit ODOMETRY input contract.
 
 This pure-Python boundary deliberately requires a measured OpenVINS-global to
-ArduPilot-NED alignment. ROS 2 and OpenVINS are not installed in this project.
+ArduPilot-NED alignment. The native OpenVINS runner is built separately on the
+SSD; this conversion does not require ROS.
 """
 
 import math

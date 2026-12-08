@@ -17,7 +17,9 @@ parser.add_argument("--fc-imu-shadow",action="store_true",help="run a second liv
 parser.add_argument("--fc-imu-offset-s",type=float,default=0.)
 parser.add_argument('--vio-source',choices=['direct','fc'],default='direct',help='estimator used for alignment and navigation; fixed for the run')
 parser.add_argument('--camera-dropout-seconds',type=float,default=0,help='FC camera input outage followed by GPS-denied LAND')
+parser.add_argument('--controller',choices=['native','custom'],help='isolated GPS controller comparison, same timed square')
 args=parser.parse_args()
+if args.controller and (not args.flight or args.record_seconds<240 or args.external_nav or args.live_vio):raise SystemExit('controller comparison requires --flight --record-seconds >=240; no VIO/source switching in this isolated test')
 if not 0<=args.camera_dropout_seconds<=10:raise SystemExit('camera dropout must be 0..10 seconds')
 if args.camera_dropout_seconds and (args.vio_source!='fc' or not args.external_nav or args.vio_outage_seconds):raise SystemExit('camera dropout requires FC ExternalNav and no simultaneous transport fault')
 if args.vio_source=='fc' and not (args.fc_imu_shadow and args.external_nav):raise SystemExit('FC navigation requires --fc-imu-shadow --external-nav')
@@ -42,9 +44,10 @@ run=ROOT/'runs'/datetime.now(timezone.utc).strftime('gazebo-coupled-%Y%m%dT%H%M%
 # Preserve the exact scenario/bridge code used by this run for later audits.
 (run/'navigation-source.json').write_text(json.dumps({'vio_source':args.vio_source,'fc_imu_offset_s':args.fc_imu_offset_s},indent=2)+'\n')
 snapshot=run/'source';snapshot.mkdir()
-for rel in ['run_gazebo_smoke.py','simulation/fly_pattern.py','simulation/external-nav.parm','vio_sender.py','auto_align.py','align_vio_fc.py','native_vio_adapter.py','openvins_adapter.py','odometry.py','transport_fault.py','fc_imu_input.py','probe_imu.py','vio_source.py','monitor_vio_age.py','tracking_health.py']:
+for rel in ['run_gazebo_smoke.py','simulation/fly_pattern.py','simulation/external-nav.parm','vio_sender.py','auto_align.py','align_vio_fc.py','native_vio_adapter.py','openvins_adapter.py','odometry.py','transport_fault.py','fc_imu_input.py','probe_imu.py','vio_source.py','monitor_vio_age.py','tracking_health.py','control/outer_loop.py','control/fly_comparison.py']:
  dest=snapshot/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(PROJECT/rel,dest)
 shutil.copy2(ROOT/'simulation/models/iris_with_ardupilot/model.sdf',snapshot/'iris-model.sdf')
+shutil.copy2(ROOT/'simulation/world.sdf',snapshot/'world.sdf')
 params=run/'defaults.parm'
 params.write_text((AP/'Tools/autotest/default_params/copter.parm').read_text()+'\n'+(AP/'Tools/autotest/default_params/gazebo-iris.parm').read_text()+'\nLOG_DISARMED 1\nAHRS_EKF_TYPE 3\nPLND_ENABLED 0\n')
 if args.external_nav:
@@ -121,7 +124,8 @@ try:
  if args.flight:
   if not args.record_seconds:raise RuntimeError('flight requires recording')
   h=(run/'flight.log').open('w');handles.append(h)
-  flight=subprocess.Popen([str(ENV/'python'),str(PROJECT/'simulation/fly_pattern.py'),str(run/'flight-events.jsonl')]+(['--external-nav'] if args.external_nav else [])+(['--vio-outage-seconds',str(args.vio_outage_seconds)] if args.vio_outage_seconds else [])+(['--camera-dropout-seconds',str(args.camera_dropout_seconds)] if args.camera_dropout_seconds else []),stdout=h,stderr=subprocess.STDOUT,start_new_session=True);ps.append(flight)
+  flight_script=PROJECT/('control/fly_comparison.py' if args.controller else 'simulation/fly_pattern.py')
+  flight=subprocess.Popen([str(ENV/'python'),str(flight_script),str(run/'flight-events.jsonl')]+(['--controller',args.controller] if args.controller else [])+(['--external-nav'] if args.external_nav else [])+(['--vio-outage-seconds',str(args.vio_outage_seconds)] if args.vio_outage_seconds else [])+(['--camera-dropout-seconds',str(args.camera_dropout_seconds)] if args.camera_dropout_seconds else []),stdout=h,stderr=subprocess.STDOUT,start_new_session=True);ps.append(flight)
  codes['probe']=probe.wait(timeout=max(65,args.record_seconds+30))
  if flight is not None:
   codes['flight']=flight.wait(timeout=350)

@@ -1,0 +1,19 @@
+%YAML:1.0
+# Both sensors arrive from the FC. Values below are development tuning, not calibration.
+barometer_enabled: true
+magnetometer_enabled: true
+barometer_sigma_m: 0.5
+barometer_gate_nis: 6.63
+barometer_bias_walk_m_sqrt_s: 0.02
+pressure_reference_hpa: 1013.25
+magnetometer_sigma_ut: 2.0
+magnetometer_gate_nis: 11.34
+magnetometer_min_ut: 10.0
+magnetometer_max_ut: 100.0
+magnetometer_max_fraction_change: 0.3
+# Samples are evaluated between historical camera poses, never relabeled as 'now'.
+max_pose_interpolation_s: 0.15
+max_measurement_age_s: 0.5
+# The magnetic world vector and barometer datum are initialized as uncertain
+# variables INSIDE OpenVINS. This provides relative heading/height aiding.
+# No fixed true-north or sea-level position is assumed.

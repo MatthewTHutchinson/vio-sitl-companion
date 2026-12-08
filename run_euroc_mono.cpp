@@ -7,11 +7,18 @@
 #include <stdexcept>
 #include <chrono>
 #include <thread>
+#include <cmath>
 #include "state/StateHelper.h"
 #include "core/VioManager.h"
 #include "state/State.h"
 #include "utils/sensor_data.h"
 #include "utils/print.h"
+#include "state/Propagator.h"
+#include "FcAiding.h"
+
+// Runtime choices are configurable; legacy replay keeps its original defaults.
+double input_wait_timeout_s=40.0;
+int input_poll_ms=5;
 
 std::vector<std::string> fields(const std::string &line) {
   std::vector<std::string> out; std::stringstream s(line); std::string item;
@@ -31,7 +38,7 @@ bool next_row(std::ifstream &in, std::vector<std::string> &row) {
 // File-tail transport is a development adapter for the shared Mac/Linux SSD.
 // The estimator still receives the same timestamped CameraData/ImuData API.
 bool read_row(std::ifstream &in,std::vector<std::string> &row,bool follow,const std::string &done) {
-  auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(40);
+  auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(int(input_wait_timeout_s*1000));
   while(true){
     auto before=in.tellg();
     bool found=next_row(in,row);
@@ -42,23 +49,59 @@ bool read_row(std::ifstream &in,std::vector<std::string> &row,bool follow,const 
     if(!follow || std::ifstream(done).good())return false;
     in.clear();
     if(std::chrono::steady_clock::now()>deadline)throw std::runtime_error("live sensor input timed out");
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::this_thread::sleep_for(std::chrono::milliseconds(input_poll_ms));
   }
 }
 int main(int argc,char **argv) { try {
-  if(argc!=4 && argc!=5) throw std::runtime_error("usage: run_euroc_mono config.yaml mav0 output.csv [--follow]");
-  bool follow=argc==5;
-  if(follow && std::string(argv[4])!="--follow")throw std::runtime_error("unknown option");
+  if(argc<4) throw std::runtime_error("usage: run_euroc_mono config.yaml mav0 output.csv [--follow] [--viz-dir existing-directory]");
+  bool follow=false,check_config=false;std::string viz_dir,aiding_config,aux_dir,aiding_log,runtime_config;
+  for(int i=4;i<argc;i++){
+    std::string option=argv[i];
+    if(option=="--follow")follow=true;
+    else if(option=="--check-config")check_config=true;
+    else if(option=="--viz-dir" && i+1<argc)viz_dir=argv[++i];
+    else if(option=="--aiding-config" && i+1<argc)aiding_config=argv[++i];
+    else if(option=="--aux-dir" && i+1<argc)aux_dir=argv[++i];
+    else if(option=="--aiding-log" && i+1<argc)aiding_log=argv[++i];
+    else if(option=="--runtime-config" && i+1<argc)runtime_config=argv[++i];
+    else throw std::runtime_error("unknown or incomplete option: "+option);
+  }
+  std::ofstream visual;
+  if(!viz_dir.empty()){
+    visual.open(viz_dir+"/frames.jsonl");
+    if(!visual)throw std::runtime_error("visualization directory must already exist");
+    visual<<std::setprecision(16);
+  }
   auto parser=std::make_shared<ov_core::YamlParser>(argv[1]);
   std::string verbosity="WARNING"; parser->parse_config("verbosity",verbosity);
   ov_core::Printer::setPrintLevel(verbosity);
   ov_msckf::VioManagerOptions options; options.print_and_load(parser);
   if(options.state_options.num_cameras!=1 || options.use_stereo)
     throw std::runtime_error("replay requires max_cameras: 1 and use_stereo: false");
-  options.num_opencv_threads=1;
-  // Joining the initialization worker makes offline replay deterministic.
-  options.use_multi_threading_subs=false; options.use_multi_threading_pubs=false;
+  if(runtime_config.empty()) {
+    // Preserve existing replay behavior. The new launcher uses explicit YAML.
+    options.num_opencv_threads=1;
+    options.use_multi_threading_subs=false; options.use_multi_threading_pubs=false;
+  } else {
+    cv::FileStorage runtime(runtime_config,cv::FileStorage::READ);
+    if(!runtime.isOpened())throw std::runtime_error("cannot open runtime settings");
+    runtime["input_wait_timeout_s"]>>input_wait_timeout_s;
+    runtime["input_poll_ms"]>>input_poll_ms;
+    if(!std::isfinite(input_wait_timeout_s)||input_wait_timeout_s<=0||input_poll_ms<1)
+      throw std::runtime_error("invalid input polling configuration");
+  }
+  std::unique_ptr<fc_aiding::Updater> aiding;
+  if(!aiding_config.empty()) {
+    if(options.use_multi_threading_subs||options.use_multi_threading_pubs||options.state_options.do_calib_camera_timeoffset)
+      throw std::runtime_error("FC aiding requires synchronous updates and fixed camera/IMU time offset");
+    if(check_config) {fc_aiding::Options check(aiding_config);}
+    else {
+      if(aux_dir.empty()||aiding_log.empty())throw std::runtime_error("aiding needs --aux-dir and --aiding-log");
+      aiding=std::make_unique<fc_aiding::Updater>(aiding_config,aux_dir,aiding_log);
+    }
+  }
   if(!parser->successful()) throw std::runtime_error("invalid calibration/config");
+  if(check_config) {std::cout<<"Configuration parsed; no sensor processing or connection started.\n";return 0;}
   ov_msckf::VioManager vio(options);
   std::string base=argv[2]; const std::string done=base+"/../capture.done";
   std::ifstream imu(base+"/imu0/data.csv"), cam(base+"/cam0/data.csv");
@@ -88,7 +131,37 @@ int main(int argc,char **argv) { try {
     if(img.empty()) throw std::runtime_error("missing image: "+cr[1]);
     frame.images.push_back(img);frame.masks.push_back(cv::Mat::zeros(img.size(),CV_8UC1));
     auto start=std::chrono::steady_clock::now();vio.feed_measurement_camera(frame);
+    // Camera/MSCKF and FC sensor updates operate sequentially on one OpenVINS
+    // state. Historical pose Jacobians also correct current biases/pose through
+    // covariance. The normal runner never uses the standalone Python filter.
+    if(aiding && vio.initialized_time()>=0 && aiding->update(vio.get_state()))
+      vio.get_propagator()->invalidate_cache();
     double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+    if(visual.is_open()){
+      // Export the actual upstream tracking visualization, not synthetic trails.
+      // This is diagnostic work outside the measured camera-update duration.
+      auto history=vio.get_historical_viz_image();
+      bool has_history=!history.empty();if(!has_history)history=img;
+      const std::string filename=std::to_string(images)+".jpg";
+      if(!cv::imwrite(viz_dir+"/"+filename,history,{cv::IMWRITE_JPEG_QUALITY,85}))
+        throw std::runtime_error("cannot write tracking image");
+      double tracks_time=-1;
+      std::unordered_map<size_t,Eigen::Vector3d> points,uvd;
+      vio.get_active_tracks(tracks_time,points,uvd);
+      visual<<"{\"t\":"<<t<<",\"image\":\""<<filename<<"\",\"has_history\":"<<(has_history?"true":"false")
+            <<",\"tracks_time\":"<<(std::isfinite(tracks_time)?std::to_string(tracks_time):"null")<<",\"features\":[";
+      bool first=true;
+      for(const auto &entry:uvd){
+        auto point=points.find(entry.first);
+        if(point==points.end() || !entry.second.allFinite() || !point->second.allFinite())continue;
+        if(!first)visual<<",";first=false;
+        visual<<"["<<entry.first;
+        for(int j=0;j<3;j++)visual<<","<<entry.second(j);
+        for(int j=0;j<3;j++)visual<<","<<point->second(j);
+        visual<<"]";
+      }
+      visual<<"]}\n";
+    }
     ++images; bool ready=vio.initialized_time()>=0;out<<t<<","<<ready;
     if(ready){
       ++estimates;auto state=vio.get_state();out<<","<<state->_timestamp<<","

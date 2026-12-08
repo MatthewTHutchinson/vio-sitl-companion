@@ -1,0 +1,37 @@
+<section id="integration">
+  <h2>One OpenVINS state. Three FC sensor streams.</h2>
+  <p class="status">Current implementation: native build and configuration parsing completed. No new flight or performance runs. The default vehicle file is a labeled SITL example until your file is selected.</p>
+  <div class="columns">
+    <div class="lane fc">
+      <h2>ArduPilot flight controller</h2>
+      <div class="block"><b>FC IMU</b><small>HIGHRES_IMU · angular rate + specific force · configured 100 Hz</small></div>
+      <div class="block"><b>FC barometer</b><small>SCALED_PRESSURE · absolute pressure in hPa · configured 10 Hz</small></div>
+      <div class="block"><b>FC compass</b><small>RAW_IMU magnetic fields · milligauss → microtesla · configured 10 Hz</small></div>
+      <div class="wire">MAVLink sensor telemetry → companion. The camera itself has no IMU.</div>
+      <button class="block" data-code="ekf"><b>EKF3 → native flight-control loops</b><small>Receives ODOMETRY as an external measurement. Source 1 remains GPS; source 2 is configured for ExternalNav. Source selection is explicit.</small></button>
+    </div>
+    <div class="lane comp">
+      <h2>Companion computer</h2>
+      <button class="block" data-code="fc_sensors"><b>Sensor adapters + fixed camera</b><small>Units, axis transforms, timestamps and separate input streams. No estimator state in transport.</small></button>
+      <button class="block" data-code="runner"><b>Native runner → OpenVINS</b><small>Camera tracking + IMU propagation + visual updates.</small></button>
+      <div class="wire"><b>Same OpenVINS state and covariance</b><p><button data-code="baro_update">Barometer updater</button> <button data-code="mag_update">Compass updater</button></p>Historical pose interpolation, measurement gates, uncertain pressure datum and magnetic world vector.</div>
+      <button class="block" data-code="registration"><b>Register frame → ODOMETRY</b><small>One time-matched FC pose establishes the NED transform. Configurable freshness, support and covariance limits.</small></button>
+      <button class="block" data-code="integration"><b>One runtime</b><small>Owns the processes and connection. No automatic arming, GPS loss or flight pattern.</small></button>
+    </div>
+  </div>
+  <h2>Configuration has an explicit owner</h2>
+  <div class="card table-wrap"><table><thead><tr><th>File</th><th>What you edit</th></tr></thead><tbody>
+    <tr><td>Your vehicle.parm</td><td>Base ArduPilot configuration. Read-only to the launcher.</td></tr>
+    <tr><td>openvins-integration.parm</td><td>Explicit ExternalNav overrides. Simulator-only changes stay in sitl.parm.</td></tr>
+    <tr><td>estimator_config.yaml + calibration YAML</td><td>Native OpenVINS tuning, camera/IMU geometry and noise.</td></tr>
+    <tr><td>fc_aiding.yaml</td><td>Enable barometer/compass independently; noise, gates, history limits and datum drift.</td></tr>
+    <tr><td>bridge.yaml</td><td>Connection, sensor/output rates, clock offsets, frame registration and output policy.</td></tr>
+    <tr><td>project.yaml</td><td>Choose the files, build locations and services to start.</td></tr>
+  </tbody></table></div>
+  <p class="status">Defaults fill absent names → your vehicle file wins → explicit overlays win last. The resolved parameter report records each original value, replacement and source file.</p>
+  <p><button data-code="configuration">Inspect parameter resolution</button> <button data-code="integration">Inspect the launcher runtime</button></p>
+  <div class="card"><h3>Three commands, one entry point</h3><pre>integrate.py prepare --vehicle-params /path/to/vehicle.parm
+integrate.py build
+integrate.py run --vehicle-params /path/to/vehicle.parm</pre><p>Use the SSD Python environment. Prepare writes configuration only; build compiles the runner; run starts the integration. The earlier Python aiding filter and comparison scripts are outside this normal pipeline.</p></div>
+  <p class="small">Sensor telemetry timestamps still need hardware acquisition-time characterization. The magnetic reference provides relative heading consistency; it does not establish true north. These interfaces remain fixed-camera, monocular, with fixed time calibration and coincident body/IMU output origins.</p>
+</section>

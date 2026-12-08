@@ -1,0 +1,2 @@
+# Additional dependency for the existing SSD environment (NumPy/pymavlink required).
+scipy==1.18.1
